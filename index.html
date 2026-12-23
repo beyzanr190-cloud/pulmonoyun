@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pulmoner Rehabilitasyon - Evde Egzersiz Simülasyonu</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { overflow: hidden; background: #1e293b; color: #fff; touch-action: manipulation; }
+  #canvas-container { position: fixed; inset: 0; z-index: 1; }
+  
+  .hud-top {
+    position: fixed; top: 14px; left: 14px; right: 14px; z-index: 10;
+    display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+  }
+  .badge-left {
+    background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px);
+    padding: 8px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.15);
+    font-size: 12px; font-weight: 600; color: #93c5fd;
+  }
+  .hud-right {
+    text-align: right; background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px);
+    padding: 10px 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.15);
+  }
+  .hud-time { font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: -0.5px; }
+  .hud-score { font-size: 14px; font-weight: 700; color: #fde047; margin-top: 2px; }
+  .hud-task { font-size: 11px; color: #cbd5e1; margin-top: 4px; max-width: 170px; }
+
+  .banner {
+    position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
+    width: 92%; max-width: 440px; z-index: 20; text-align: center;
+    background: linear-gradient(135deg, rgba(15,23,42,0.94), rgba(30,41,59,0.94));
+    padding: 18px 16px; border-radius: 20px; border: 2px solid #facc15;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5); opacity: 0; pointer-events: none;
+    transition: all 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  .banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+  .banner.error { border-color: #f87171; }
+  .banner-sub { font-size: 12px; font-weight: 700; color: #93c5fd; text-transform: uppercase; letter-spacing: 1px; }
+  .banner-title { font-size: 28px; font-weight: 900; color: #facc15; margin: 4px 0; text-shadow: 0 2px 10px rgba(250,204,21,0.4); }
+  .banner.error .banner-title { color: #f87171; text-shadow: 0 2px 10px rgba(248,113,113,0.4); }
+  .banner-stat { font-size: 13px; color: #f8fafc; font-weight: 600; margin-bottom: 10px; }
+  .banner-reason { font-size: 12px; line-height: 1.45; color: #e2e8f0; text-align: left; background: rgba(255,255,255,0.08); padding: 10px; border-radius: 12px; max-height: 150px; overflow-y: auto; }
+  .btn-next {
+    margin-top: 12px; width: 100%; padding: 12px; border: none; border-radius: 12px;
+    background: #facc15; color: #0f172a; font-weight: 800; font-size: 14px; cursor: pointer;
+  }
+  .banner.error .btn-next { background: #f87171; color: #fff; }
+
+  .bottom-panel {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    width: 94%; max-width: 500px; z-index: 15;
+    background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(12px);
+    border-radius: 22px; padding: 14px; border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .scenario-tag { display: inline-block; background: #2563eb; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 8px; margin-bottom: 6px; }
+  .scenario-text { font-size: 12.5px; line-height: 1.4; color: #f1f5f9; margin-bottom: 10px; }
+  .options { display: flex; flex-direction: column; gap: 7px; }
+  .opt-btn {
+    text-align: left; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+    color: #fff; padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.35;
+    cursor: pointer; transition: 0.2s;
+  }
+  .opt-btn:hover, .opt-btn:active { background: rgba(59, 130, 246, 0.35); border-color: #60a5fa; }
+  .opt-btn strong { color: #fde047; margin-right: 4px; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div class="hud-top">
+  <div class="badge-left" id="vitals">SpO₂: %96 | KH: 84 bpm</div>
+  <div class="hud-right">
+    <div class="hud-time" id="hud-level">01 / 02</div>
+    <div class="hud-score" id="hud-score">0 puan</div>
+    <div class="hud-task" id="hud-task">Görev 1: 3. Kata Güvenle Çık</div>
+  </div>
+</div>
+
+<div class="banner" id="result-banner">
+  <div class="banner-sub" id="b-sub">Engel Kartı 1</div>
+  <div class="banner-title" id="b-title">TAMAMLANDI</div>
+  <div class="banner-stat" id="b-stat">+50 puan kazanıldı!</div>
+  <div class="banner-reason" id="b-reason"></div>
+  <button class="btn-next" id="b-btn" onclick="nextStep()">Sonraki Göreve Geç</button>
+</div>
+
+<div class="bottom-panel" id="question-panel">
+  <div class="scenario-tag" id="q-tag">Engel Kartı 1: Asansörsüz Apartman</div>
+  <div class="scenario-text" id="q-text"></div>
+  <div class="options" id="q-options"></div>
+</div>
+
+<script src="https://unpkg.com"></script>
+<script>
+const cases = [
+  {
+    tag: "Engel Kartı 1: Asansörsüz Apartmanda Merdiven",
+    task: "Görev 1: 3. Kata Güvenle Ulaş",
+    text: "Stabil dönemdeki hasta 3. katta, asansörsüz apartmanda oturuyor. Dışarı yürüyüşü sonrası merdivenlerde erken nefes darlığı yaşıyor. Ne yapmalı?",
+    vitalsOk: "SpO₂: %95 | KH: 102 bpm | Borg: 3",
+    vitalsBad: "SpO₂: %86 | KH: 138 bpm | Borg: 8",
+    options: [
+      {
+        key: "A",
+        label: "Dışarı yürüyüşlerini iptal edip yalnızca ev içi oturarak egzersiz yapmak, merdiveni bırakmak.",
+        correct: false,
+        title: "DEKONDİSYON RİSKİ",
+        stat: "Aktivite aşırı kısıtlandı (0 puan)",
+        reason: "Stabil hastayı merdiven ve yürüyüşten tamamen çekmek kas kuvveti kaybına (dekondisyon), hareket korkusuna ve sosyal izolasyona yol açar."
+      },
+      {
+        key: "B",
+        label: "Dururken burundan nefes alıp 1-2 basamak çıkarken büzük dudak solunumu ile vermek, ara sahanlıklarda kısa molalar vermek.",
+        correct: true,
+        title: "TAMAMLANDI",
+        stat: "Dispne kontrol altında, +50 puan!",
+        reason: "Büzük dudak solunumu hava yollarını açık tutarak dinamik hiperinflasyonu azaltır. Ara sahanlıklarda proaktif dinlenme toparlanmayı hızlandırır ve bağımsızlığı korur."
+      },
+      {
+        key: "C",
+        label: "Her katta derin nefes alıp tutarak basamakları hızlıca çıkmak ve ara sahanlıklarda hiç durmamak.",
+        correct: false,
+        title: "DİSPNE ATAĞI!",
+        stat: "Hava hapsi ve desatürasyon (0 puan)",
+        reason: "Nefes tutmak (Valsalva etkisi) göğüs içi basıncı artırır ve CO₂ atılımını engeller. Hızlı tempo oksijen ihtiyacını aniden yükselterek düşme riskini artırır."
+      }
+    ]
+  },
+  {
+    tag: "Engel Kartı 2: Soğuk Algınlığı ve Akut Belirtiler",
+    task: "Görev 2: Akut Enfeksiyon Yönetimi",
+    text: "Hasta 2 gündür hafif ateş (38 °C), artan balgam, öksürük ve olağandan erken nefes darlığı yaşıyor. Yaşam planında ne yapmalı?",
+    vitalsOk: "Ateş: 38.0°C | Hekim Kontrolü Planlandı",
+    vitalsBad: "Ateş: 38.5°C | SpO₂: %85 | Alevlenme!",
+    options: [
+      {
+        key: "A",
+        label: "'Terleyerek atarım' diyerek programa aynı şiddette devam etmek, kurtarıcı inhaleri daha sık kullanmak.",
+        correct: false,
+        title: "ALEVLENME RİSKİ!",
+        stat: "Kardiyopulmoner stres arttı (0 puan)",
+        reason: "Ateş ve enfeksiyon varken normal şiddette çalışmak oksijen ihtiyacını artırır. İnhaler kullanımını artırmak tıbbi değerlendirmeyi geciktirir."
+      },
+      {
+        key: "B",
+        label: "Hekime danışmadan tam yatak istirahatine geçmek; ateş düştüğü gün doğrudan eski şiddette programa dönmek.",
+        correct: false,
+        title: "YANLIŞ YAKLAŞIM",
+        stat: "Ani yüklenme dispneyi tetikledi (0 puan)",
+        reason: "Hekim değerlendirmesini geciktirmek enfeksiyonun ilerlemesine yol açar. Hastalık sonrası doğrudan eski şiddete sıçramak dispne atağını tetikler."
+      },
+      {
+        key: "C",
+        label: "Eğitime geçici ara verip hekime başvurmak; ilaç ve sıvı alımını sürdürmek, semptomlar gerileyince düşük şiddetten kademeli dönmek.",
+        correct: true,
+        title: "TAMAMLANDI",
+        stat: "Güvenli klinik karar, +50 puan!",
+        reason: "Kronik akciğer hastalarında ateş, balgam artışı ve olağandışı dispne egzersiz durdurma kriteridir. Hekim kontrolü, hidrasyon ve kademeli dönüş güvenliği sağlar."
+      }
+    ]
+  }
+];
+
+let currentIdx = 0;
+let score = 0;
+let patientState = "idle";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x93c5fd);
+scene.fog = new THREE.Fog(0x93c5fd, 12, 35);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 2.6, 6.5);
+camera.lookAt(0, 1.3, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.getElementById("canvas-container").appendChild(renderer.domElement);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 1.1);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5, 10, 7);
+scene.add(dirLight);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(40, 40),
+  new THREE.MeshStandardMaterial({ color: 0x4ade80 })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const path = new THREE.Mesh(
+  new THREE.PlaneGeometry(3.5, 20),
+  new THREE.MeshStandardMaterial({ color: 0xf87171 })
+);
+path.rotation.x = -Math.PI / 2;
+path.position.y = 0.01;
+scene.add(path);
+
+const stairsGroup = new THREE.Group();
+for (let i = 0; i < 6; i++) {
+  const step = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.25, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+  );
+  step.position.set(0, 0.125 + i * 0.25, -1.5 - i * 0.45);
+  stairsGroup.add(step);
+}
+scene.add(stairsGroup);
+
+const building = new THREE.Mesh(
+  new THREE.BoxGeometry(6, 7, 4),
+  new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+);
+building.position.set(-4.5, 3.5, -7);
+scene.add(building);
+
+const patient = new THREE.Group();
+const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2563eb });
+const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74 });
+const hairMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0 });
+
+const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.35), bodyMat);
+torso.position.y = 1.25;
+patient.add(torso);
+
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), skinMat);
+head.position.y = 1.92;
+patient.add(head);
+
+const hair = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2), hairMat);
+hair.position.y = 1.94;
+patient.add(hair);
+
+const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.8, 0.22), pantsMat);
+leftLeg.position.set(-0.18, 0.4, 0);
+patient.add(leftLeg);
+
+const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.8, 0.22), pantsMat);
+rightLeg.position.set(0.18, 0.4, 0);
+patient.add(rightLeg);
+
+patient.position.set(0, 0, 0.5);
+scene.add(patient);
+
+function loadQuestion() {
+  const c = cases[currentIdx];
+  document.getElementById("hud-level").innerText = `0${currentIdx + 1} / 0${cases.length}`;
+  document.getElementById("hud-task").innerText = c.task;
+  document.getElementById("q-tag").innerText = c.tag;
+  document.getElementById("q-text").innerText = c.text;
+  document.getElementById("vitals").innerText = currentIdx === 0 ? "SpO₂: %94 | KH: 96 bpm" : "Ateş: 38.0°C | Öksürük +";
+
+  const optContainer = document.getElementById("q-options");
+  optContainer.innerHTML = "";
+  c.options.forEach(opt => {
+    const btn = document.createElement("button");
+    btn.className = "opt-btn";
+    btn.innerHTML = `<strong>${opt.key})</strong> ${opt.label}`;
+    btn.onclick = () => selectOption(opt);
+    optContainer.appendChild(btn);
+  });
+
+  patient.position.set(0, 0, 0.5);
+  patient.rotation.set(0, 0, 0);
+  torso.material.color.setHex(currentIdx === 0 ? 0x2563eb : 0x0d9488);
+  stairsGroup.visible = (currentIdx === 0);
+  patientState = currentIdx === 0 ? "idle" : "fever";
+}
+
+function selectOption(opt) {
+  const c = cases[currentIdx];
+  const banner = document.getElementById("result-banner");
+  document.getElementById("b-sub").innerText = c.tag;
+  document.getElementById("b-title").innerText = opt.title;
+  document.getElementById("b-stat").innerText = opt.stat;
+  document.getElementById("b-reason").innerText = opt.reason;
+
+  if (opt.correct) {
+    score += 50;
+    document.getElementById("hud-score").innerText = `${score} puan`;
+    document.getElementById("vitals").innerText = c.vitalsOk;
+    banner.classList.remove("error");
+    patientState = currentIdx === 0 ? "climbing" : "rest";
+  } else {
+    document.getElementById("vitals").innerText = c.vitalsBad;
+    banner.classList.add("error");
+    patientState = "tired";
+  }
+
+  const nextBtn = document.getElementById("b-btn");
+  if (currentIdx < cases.length - 1) {
+    nextBtn.innerText = "Sonraki Engel Kartına Geç →";
+  } else {
+    nextBtn.innerText = "Simülasyonu Yeniden Başlat ↻";
+  }
+  banner.classList.add("show");
+}
+
+function nextStep() {
+  document.getElementById("result-banner").classList.remove("show");
+  if (currentIdx < cases.length - 1) {
+    currentIdx++;
+  } else {
+    currentIdx = 0;
+    score = 0;
+    document.getElementById("hud-score").innerText = "0 puan";
+  }
+  loadQuestion();
+}
+
+let clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  if (patientState === "idle") {
+    patient.position.y = Math.sin(t * 2.5) * 0.04;
+    leftLeg.rotation.x = 0;
+    rightLeg.rotation.x = 0;
+  } else if (patientState === "climbing") {
+    const progress = (Math.sin(t * 1.5) + 1) * 0.5;
+    patient.position.y = progress * 1.2;
+    patient.position.z = 0.5 - progress * 2.2;
+    leftLeg.rotation.x = Math.sin(t * 4) * 0.45;
+    rightLeg.rotation.x = -Math.sin(t * 4) * 0.45;
+  } else if (patientState === "tired") {
+    torso.rotation.x = 0.35 + Math.sin(t * 10) * 0.05;
+    patient.position.y = Math.abs(Math.sin(t * 8)) * 0.03;
+  } else if (patientState === "fever") {
+    patient.rotation.z = Math.sin(t * 14) * 0.03;
+  } else if (patientState === "rest") {
+    torso.rotation.x = 0;
+    patient.position.y = Math.sin(t * 1.8) * 0.03;
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+loadQuestion();
+animate();
+</script>
+</body>
+</html>
